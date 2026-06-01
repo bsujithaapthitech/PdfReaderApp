@@ -37,13 +37,13 @@ fun SummaryScreen(
     val context     = LocalContext.current
 
     LaunchedEffect(Unit) {
-        viewModel.summarize(extractedText)
+        viewModel.summarize(context, extractedText)
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Summary & Insights") },
+                title = { Text("AI Explanation & Insights") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
@@ -79,7 +79,7 @@ fun SummaryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(20.dp))
                         if (state.canRetry) {
-                            Button(onClick = { viewModel.summarize(extractedText) }) {
+                            Button(onClick = { viewModel.summarize(context, extractedText) }) {
                                 Text("Retry")
                             }
                             Spacer(Modifier.height(8.dp))
@@ -151,12 +151,12 @@ fun SummaryScreen(
 
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
-                        onClick  = { viewModel.summarize(extractedText) },
+                        onClick  = { viewModel.summarize(context, extractedText) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Re-summarize")
+                        Text("Re-explain")
                     }
 
                     Spacer(Modifier.height(24.dp))
@@ -177,7 +177,7 @@ fun SummaryScreen(
                         onClick  = onStartOver,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Summarize Another PDF")
+                        Text("Explain Another PDF")
                     }
                 }
             }

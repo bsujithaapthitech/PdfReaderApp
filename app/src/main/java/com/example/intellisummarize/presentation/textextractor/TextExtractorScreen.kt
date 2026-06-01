@@ -1,20 +1,18 @@
 package com.example.intellisummarize.presentation.textextractor
 
-
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -26,13 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  *
  * Receives the Uri and file name from MainActivity.
  * Triggers extraction once via LaunchedEffect.
- * Shows the right UI for each state.
- *
- * onTextExtracted → called when user taps "Generate Summary"
- *                   passes the extracted text up to MainActivity
- *                   which will open Phase 4's summary screen
- *
- * onClose         → called when user taps X to go back to picker
+ * Shows progress, cancel controls, and stats dashboard for the background worker.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,7 +37,7 @@ fun TextExtractorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // Runs once when the screen opens — triggers the extraction
+    // Runs once when the screen opens — triggers background OCR extraction
     LaunchedEffect(Unit) {
         viewModel.extractText(pdfUri, context)
     }
@@ -60,7 +52,6 @@ fun TextExtractorScreen(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 },
-
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
@@ -76,18 +67,20 @@ fun TextExtractorScreen(
             when (val state = uiState) {
 
                 is TextExtractorUiState.Idle -> {
-                    // Briefly visible before LaunchedEffect fires
                     CircularProgressIndicator()
                 }
 
                 is TextExtractorUiState.Loading -> {
-                    LoadingContent(message = state.message)
+                    LoadingContent(
+                        state = state,
+                        onCancel = { viewModel.cancelExtraction(context) }
+                    )
                 }
 
                 is TextExtractorUiState.Success -> {
                     SuccessContent(
-                        state           = state,
-                        onSummarize     = { onTextExtracted(state.extractedText) }
+                        state       = state,
+                        onSummarize = { onTextExtracted(state.extractedText) }
                     )
                 }
 
@@ -107,44 +100,137 @@ fun TextExtractorScreen(
 // ─── Sub-composables ──────────────────────────────────────────────────────────
 
 @Composable
-private fun LoadingContent(message: String) {
+private fun LoadingContent(
+    state: TextExtractorUiState.Loading,
+    onCancel: () -> Unit
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.padding(24.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(48.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            ),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(56.dp),
+                    strokeWidth = 5.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                
+                Spacer(Modifier.height(24.dp))
+
+                Text(
+                    text = state.message,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (state.totalPages > 0) {
+                    Spacer(Modifier.height(16.dp))
+
+                    // Progress bar
+                    LinearProgressIndicator(
+                        progress = { state.percentage / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(MaterialTheme.shapes.small),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    // Progress Stats
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "Progress",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${state.currentPage} / ${state.totalPages} (${state.percentage}%)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Time remaining (ETA)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = state.eta,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        Column {
+                            Text(
+                                text = "Elapsed Time",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = state.elapsed,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text      = "Large documents may take a few moments to initialize.",
+                        style     = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        color     = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(24.dp))
-        Text(
-            text      = message,
-            style     = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-            color     = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text      = "Large PDFs may take a few seconds.",
-            style     = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            color     = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+
+        OutlinedButton(
+            onClick = onCancel,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = MaterialTheme.colorScheme.error
+            ),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+        ) {
+            Text("Cancel Processing")
+        }
     }
 }
 
-/**
- * Shows the extracted text in a scrollable box with stats and
- * a "Generate Summary" button.
- *
- * WHY show word count and page count?
- * The user should know how much text was found. If they selected a
- * 50-page document and only see 10 words, something went wrong.
- * Transparency builds trust in the feature.
- *
- * WHY limit the text box height with fillMaxHeight(0.5f)?
- * On a phone screen, showing 10,000 words without any limit pushes
- * the "Generate Summary" button off screen. We cap the preview to
- * half the screen height and let it scroll inside.
- */
 @Composable
 private fun SuccessContent(
     state: TextExtractorUiState.Success,
@@ -161,17 +247,84 @@ private fun SuccessContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            StatChip(label = "Pages", value = state.pageCount.toString())
-            StatChip(label = "Words", value = state.wordCount.toString())
+            StatChip(label = "Total Pages", value = state.pageCount.toString())
+            StatChip(label = "Word Count", value = state.wordCount.toString())
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+
+        // Advanced OCR Stats Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+            ),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp)
+            ) {
+                Text(
+                    text = "OCR Engine Statistics",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Total OCR Duration:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = formatDuration(state.ocrDurationMs),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Avg Page Processing:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${state.avgPageOcrTimeMs} ms",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Success / Failed Pages:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${state.successPagesCount} / ${state.failedPagesCount}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.failedPagesCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // Extracted text preview — scrollable
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.55f)        // takes up to 55% of screen height
+                .weight(1f) // Takes remaining space to keep button visible
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outline,
@@ -194,16 +347,7 @@ private fun SuccessContent(
             )
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        Text(
-            text  = "Text extracted successfully. Ready to summarize.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
         Button(
             onClick  = onSummarize,
@@ -222,7 +366,7 @@ private fun StatChip(label: String, value: String) {
         )
     ) {
         Column(
-            modifier           = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            modifier           = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -249,7 +393,7 @@ private fun ErrorContent(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text  = "Extraction Failed",
+            text  = "OCR Processing Failed",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.error
         )
@@ -258,18 +402,28 @@ private fun ErrorContent(
             text      = state.message,
             style     = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
-            color     = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(24.dp))
+
         if (state.canRetry) {
             Button(
                 onClick  = onRetry,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Try Again")
+                Text("Retry OCR Processing")
             }
-            Spacer(Modifier.height(8.dp))
         }
+    }
+}
 
+private fun formatDuration(durationMs: Long): String {
+    val totalSecs = durationMs / 1000
+    val mins = totalSecs / 60
+    val secs = totalSecs % 60
+    return if (mins > 0) {
+        "${mins}m ${secs}s"
+    } else {
+        "${secs}s"
     }
 }

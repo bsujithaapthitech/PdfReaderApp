@@ -23,13 +23,23 @@ sealed interface TextExtractorUiState {
     data object Idle : TextExtractorUiState
 
     data class Loading(
-        val message: String = "Extracting text from PDF…"
+        val message: String = "Extracting text from PDF…",
+        val currentPage: Int = 0,
+        val totalPages: Int = 0,
+        val percentage: Int = 0,
+        val eta: String = "",
+        val elapsed: String = ""
     ) : TextExtractorUiState
 
     data class Success(
         val extractedText: String,
         val wordCount: Int,
-        val pageCount: Int
+        val pageCount: Int,
+        val totalPagesProcessed: Int = pageCount,
+        val ocrDurationMs: Long = 0,
+        val avgPageOcrTimeMs: Long = 0,
+        val successPagesCount: Int = pageCount,
+        val failedPagesCount: Int = 0
     ) : TextExtractorUiState
 
     data class Error(

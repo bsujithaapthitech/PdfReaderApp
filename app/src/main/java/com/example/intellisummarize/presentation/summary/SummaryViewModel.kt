@@ -1,6 +1,7 @@
 package com.example.intellisummarize.presentation.summary
 
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.intellisummarize.presentation.insights.InsightType
@@ -24,21 +25,23 @@ class SummaryViewModel : ViewModel() {
     private val _insightState = MutableStateFlow<InsightUiState>(InsightUiState.Idle)
     val insightState: StateFlow<InsightUiState> = _insightState.asStateFlow()
 
-    // ── Summary generation (unchanged) ────────────────────────────────
-    fun summarize(extractedText: String) {
+    // ── Summary generation (refactored for GenAI Explanation) ──────────
+    fun summarize(context: Context, extractedText: String) {
         val wordCount = countWords(extractedText)
         if (wordCount < 50) {
             _uiState.value = SummaryUiState.Error(
-                message  = "Text too short to summarize ($wordCount words).",
+                message  = "Text too short to explain ($wordCount words). Need at least 50 words.",
                 canRetry = false
             )
             return
         }
         viewModelScope.launch {
-            _uiState.value = SummaryUiState.Loading()
+            _uiState.value = SummaryUiState.Loading(message = "Initializing AI explanation…")
             try {
-                val summarizer = SummarizerProvider.get()
-                val summary    = summarizer.summarize(extractedText)
+                val summarizer = SummarizerProvider.get(context)
+                val summary = summarizer.summarize(extractedText) { message ->
+                    _uiState.value = SummaryUiState.Loading(message = message)
+                }
                 val summaryWords = countWords(summary)
                 val reduction    = if (wordCount > 0)
                     ((1.0 - summaryWords.toDouble() / wordCount) * 100)
@@ -53,7 +56,7 @@ class SummaryViewModel : ViewModel() {
                 )
             } catch (e: Exception) {
                 _uiState.value = SummaryUiState.Error(
-                    e.message ?: "Summarization failed."
+                    e.message ?: "Failed to generate AI explanation."
                 )
             }
         }

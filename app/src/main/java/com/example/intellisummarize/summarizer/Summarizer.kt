@@ -18,5 +18,5 @@ package com.example.intellisummarize.summarizer
  * Throws an Exception if something goes wrong — the ViewModel catches it.
  */
 interface Summarizer {
-    suspend fun summarize(text: String): String
+    suspend fun summarize(text: String, onProgress: (String) -> Unit = {}): String
 }
